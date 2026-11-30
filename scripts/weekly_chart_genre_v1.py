@@ -25,6 +25,8 @@ GYEOL_RULES = [
 
 
 def get(url, cache={}):
+    if urllib.parse.urlsplit(url).hostname.endswith("melon.com"):  # 끔 2026-11-30 kee 194444(encore 194539): robots Disallow · 받은 캐시만 보관
+        raise SystemExit("멜론 자동 조회 멈춤(kee 194444 · 2026-11-30) — scripts/weekly_chart_apple_v1.py 를 쓸 것")
     for wait in (None,):  # 재시도 안 함 — 막히면 그 칸은 미측정(차단 우회 0)
         if url in cache: break
         time.sleep(2)

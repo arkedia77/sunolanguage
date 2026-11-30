@@ -79,6 +79,7 @@ def main():
     ac = collections.Counter(r["artist"] for r in rows)
     out = [f"# 주간 차트 장르·결 표 — {label} (Apple Music KR)", "",
            f"- 재료: `agent-comm:{str(tsv).split('agent-comm-sunolanguage/')[-1]}` · {L[0].lstrip('# ')}",
+           "- **출처 = Apple Music KR 공식 RSS · 멜론 아님(청취층 다름)** · 순위 비교는 Apple 끼리만",
            "- ⛔오디오·가사 0 · 멜론 조회 0 · 실명은 이 내부 표에만",
            "- **결 붙인 법**(먼저 걸리는 것): ①Apple 장르 칸 — 홀리데이 → 시즌 / 힙합·랩 → 힙합 / 록·얼터너티브·싱어송라이터 → 밴드·싱어송라이터 ②**판단** = 장르 칸이 «K-Pop·팝» 뿐이라 안 나오는 것(걸그룹·보이그룹·발라드 등)을 가수 이름 보고 내가 붙임(빌더 JUDGE 표 · 듣지 않음 · 곡 결이 아니라 가수 단위) ③모르는 가수 = 모름",
            f"- 근거 몫: " + " · ".join(f"{k} {v}" for k, v in ev.most_common()),
