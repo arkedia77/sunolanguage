@@ -18,7 +18,8 @@ OUT = REPO / "data/acelang/arm3_reframe_v1.json"
 ORDER = ["장르", "리듬·저역", "리드·화성", "보컬", "그 밖", "구조"]
 LABEL = {"vocal": "보컬", "lead": "리드·화성", "harmony": "리드·화성", "color": "그 밖", "rhythm": "리듬·저역", "bass": "리듬·저역", "drums": "리듬·저역"}
 BPM = re.compile(r"\b(\d{2,3}) ?BPM\b", re.I)
-KEY = re.compile(r"\b(?:in the key of|key of)\s+([A-G][#b]?m?(?: (?:major|minor))?)|\b([A-G][#b]?) (major|minor)\b")
+NOTE = r"[A-G](?:#|b|-flat|-sharp)?"  # 12-01: E-flat 꼴도 읽음
+KEY = re.compile(rf"\b(?:in the key of|key of)\s+({NOTE}m?(?: (?:major|minor))?)|\b({NOTE}) (major|minor)\b")
 # 칸 판정(이 변환 전용 · 결정적): 구조 = 문장 머리·끝맺음 말 · 그 밖은 문장에서 «먼저 나오는» 단서 낱말의 칸
 STRUCT = re.compile(r"^(The arrangement|The song|Bridge|The ending)\b|\bto close\b|\bthe ending\b|\boutro\b", re.I)
 CUE = [("보컬", r"vocals?|voices?|singing|singer"),
@@ -60,10 +61,10 @@ def strip_tempo(u):
     """BPM·4/4·조 토막 지움 — 남은 쉼표 정리. «The tempo is …» 문장은 통째로 빈 것이 됨."""
     if re.match(r"^The tempo is\b", u):
         return ""
-    u = BPM.sub("", u)
+    u = re.sub(r"\b(?:at )?(?:a tempo of )?\d{2,3} ?BPM\b", "", u, flags=re.I)  # «at» 찌꺼기 막음(12-01)
     u = re.sub(r"\b\d/\d\b", "", u)
-    u = re.sub(r"\b(?:in the |in )?key of [A-G][#b]?m?(?: (?:major|minor))?", "", u)  # «in the» 찌꺼기 막음(11-26)
-    u = re.sub(r"\b[A-G][#b]? (?:major|minor)\b", "", u)
+    u = re.sub(r"\b(?:in the |in )?key of " + NOTE + r"m?(?: (?:major|minor))?", "", u)  # «in the» 찌꺼기 막음(11-26)
+    u = re.sub(r"\b(?:in )?" + NOTE + r" (?:major|minor)\b", "", u)
     u = re.sub(r"\s*,\s*(?=[,.]|$)", "", u)          # 빈 쉼표 칸
     u = re.sub(r"(,\s*){2,}", ", ", u)
     u = re.sub(r"\s{2,}", " ", u).strip(" ,")
@@ -76,9 +77,11 @@ def reframe(sp):
     key = spell(km.group(1)) if km and km.group(1) else (f"{km.group(2)} {km.group(3)}" if km else None)
     us = units(sp)
     genre = strip_tempo(us[0]).rstrip(".")
-    tag = " at " + bpm.group(1) + " BPM" + (f" in {key}" if key else "") if bpm else ""
+    if re.search(r"\b(?:at|in|of|the|around|a)\s*(?:[,.]|$|(?:at|in)\b)", genre):  # 12-01: 깨진 글을 내느니 멈춤
+        raise SystemExit(f"첫 문장에 템포·조 찌꺼기: {genre!r}")
+    tag = " at " + bpm.group(1) + " BPM" + (f" in {key}" if key else "") if bpm else (f" in {key}" if key else "")
     cut = min([i for i in (genre.find(" — "), genre.find(",")) if i >= 0], default=len(genre))
-    genre = genre[:cut] + tag + genre[cut:] + "."
+    genre = genre[:cut].rstrip() + tag + genre[cut:] + "."
     rest = []
     for i, u in enumerate(us[1:], 1):
         u2 = strip_tempo(u)
