@@ -46,7 +46,39 @@ def check_pages(kind):
     return {"live": len(live), "stored": len(have), "new": new}
 
 
+PREV = DOCS / "_prev/help"  # 12-04: Edited 바뀐 글의 옛 판 보관(11-30·12-03 두 번 «무엇이 바뀌었나» 못 봄)
+
+
+def body_lines(t):
+    """글 본문 줄만(머리 메뉴·꼬리 링크 걷음) — 옛 판·새 판 diff 용."""
+    a, b = t.find("Edited "), t.find("Cookie preferences")
+    t = t[a if a >= 0 else 0: b if b >= 0 else len(t)]
+    return [l.strip() for l in t.split("\n") if l.strip()]
+
+
+def keep_prev(snap, edited):
+    """refetch 가 덮어쓴 옛 판을 _prev/help/{id}__{옛 Edited}.json 으로, 줄 diff 를 .diff 로. 반환 = {id: (diff 파일, -줄, +줄)}."""
+    import difflib
+    PREV.mkdir(parents=True, exist_ok=True)
+    got = {}
+    for x in edited:
+        o = snap.get(x["id"])
+        if o is None:
+            got[x["id"]] = None  # 옛 보관본 없음 = 미보관(0 아님)
+            continue
+        tag = re.sub(r"[^0-9A-Za-z]+", "_", json.loads(o).get("edited", "unknown")).strip("_")
+        (PREV / f"{x['id']}__{tag}.json").write_text(o)
+        new_t = json.loads((fh.OUT / f"{x['id']}.json").read_text())["text"]
+        d = list(difflib.unified_diff(body_lines(json.loads(o)["text"]), body_lines(new_t), "old", "new", lineterm="", n=0))
+        (PREV / f"{x['id']}__{tag}.diff").write_text("\n".join(d) + "\n")
+        got[x["id"]] = (f"data/suno_docs/_prev/help/{x['id']}__{tag}.diff",
+                        sum(1 for l in d if l.startswith("-") and not l.startswith("---")),
+                        sum(1 for l in d if l.startswith("+") and not l.startswith("+++")))
+    return got
+
+
 def check_help(prev_idx):
+    snap = {p.stem: p.read_text() for p in fh.OUT.glob("*.json") if p.stem != "index"}  # refetch 전 옛 판
     fh.main()
     cur = json.loads((fh.OUT / "index.json").read_text())
     if not cur:
@@ -56,7 +88,8 @@ def check_help(prev_idx):
     edited = [x for x in cur if x["id"] in old and x["edited"] != old[x["id"]]["edited"]]
     gone = [i for i in old if i not in {x["id"] for x in cur}]
     return {"articles": len(cur), "new": [(x["id"], x["title"]) for x in new],
-            "edited": [(x["id"], x["title"], old[x["id"]]["edited"], x["edited"]) for x in edited], "gone": gone}
+            "edited": [(x["id"], x["title"], old[x["id"]]["edited"], x["edited"]) for x in edited], "gone": gone,
+            "prev_kept": keep_prev(snap, edited)}
 
 
 def check_emitted(since):
@@ -131,6 +164,8 @@ def main():
         else:
             out.append(f"- [공식] help: 글 {r['articles']} · **새 글 {len(r['new'])}** {r['new']} · "
                        f"**Edited 바뀜 {len(r['edited'])}** {r['edited']} · 사라짐 {r['gone']}")
+            for i, v in r["prev_kept"].items():
+                out.append(f"  - 옛 판 {i}: " + ("**미보관**(refetch 전 보관본 없음)" if v is None else f"`{v[0]}` (−{v[1]} +{v[2]}줄)"))
     try:
         r = check_emitted(since)
         rep["emitted"] = r
