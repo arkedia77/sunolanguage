@@ -35,7 +35,8 @@ NOT_POST = {"opengraph-image", "all", "category", "rss", "tag"}  # 11-06: all·c
 def check_pages(kind):
     h = fh.subprocess.run(["curl", "-sL", "-A", "Mozilla/5.0", "--max-time", "30", f"https://suno.com/{kind}"],
                           capture_output=True).stdout.decode("utf-8", "ignore")
-    live = {x for x in re.findall(rf"/{kind}/([a-z0-9][a-z0-9-]+)", h)
+    # 12-04: 밑줄·대문자 slug 를 못 잡음 — studio1_2 는 «studio1»(404)로 잘려 보관 · MIDI-in-create 는 통째로 빠짐
+    live = {x for x in re.findall(rf"/{kind}/([A-Za-z0-9][A-Za-z0-9_-]+)", h)
             if x not in NOT_POST and not x.startswith("page-")}  # 공유 이미지·페이지 조각·목록 링크 = 글 아님
     if not live:
         return None
