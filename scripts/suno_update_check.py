@@ -157,7 +157,8 @@ def main():
         if r is None:
             out.append(f"- [공식] {kind}: **미측정**(목록 0 — 접속·구조 변경 확인)")
         else:
-            out.append(f"- [공식] {kind}: 목록 {r['live']} · 보관 {r['stored']} · **새 글 {len(r['new'])}** {r['new']}")
+            out.append(f"- [공식] {kind}: 목록 {r['live']} · 보관 {r['stored']} · **새 글 {len(r['new'])}** {r['new']}"
+                       " · 기존 글 고침 = **미측정**(12-04 시험: 쪽 틀·곁글 바뀜으로 본문 비교 거짓 바뀜 126/134 — 본문 추출기 없이는 못 잼)")
     if a.no_help:
         out.append("- [공식] help: 생략(--no-help) = 미측정")
     else:
