@@ -22,9 +22,29 @@ def text(h):
     s = html.unescape(re.sub(r"<[^>]+>", "", s))
     return re.sub(r"\n\s*\n+", "\n", s).strip()
 
+def home_categories():
+    """도움말 첫 화면(/en/)이 거는 최상위 카테고리 — ROOTS 고정 목록만 쓰면 새로 생긴 칸(12-04 실측: Managing Your Music·
+    Community Resources·Accounts & Billing·Suno MCP·Creating Visuals)을 영영 못 본다."""
+    h = get("/en/")
+    return sorted(set(re.findall(r'href="(?:https://help\.suno\.com)?(/en/categories/[0-9][^"#?]*)"', h)))
+
+
+def fetch_article(a):
+    """글 1편. 오류 쪽(«Something went wrong» · Edited 없음)이면 1번 더 — 그래도면 None(보관본을 덮지 않음)."""
+    for i in range(2):
+        h = get(f"/en/articles/{a}"); time.sleep(0.5 + 2 * i)
+        t = text(h)
+        title = html.unescape((re.search(r"<title>(.*?)</title>", h, re.S) or [None, ""])[1]).split("|")[0].strip()
+        ed = re.search(r"Edited\s*\n?\s*([A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2} \d{4})", t)
+        if ed and "Something went wrong" not in title:
+            return title, ed.group(1), t
+    return None
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    cats, seen_c, arts = list(ROOTS), set(), {}
+    known = {p.stem for p in OUT.glob("*.json") if p.stem != "index"}  # 전에 받은 글 id(목록 밖으로 빠져도 따라감)
+    cats, seen_c, arts = list(dict.fromkeys(ROOTS + home_categories())), set(), {}
     while cats:
         c = cats.pop(0)
         if c in seen_c: continue
@@ -33,18 +53,26 @@ def main():
             if sc not in seen_c: cats.append(sc)
         for a in re.findall(r'href="(?:https://help\.suno\.com)?/en/articles/(\d+)', h):
             arts.setdefault(a, c)
-    idx = []
+    for a in sorted(known - set(arts)):  # 카테고리에서 안 보이는 옛 글 = 직접 받아 봄(살아 있으면 orphan · 죽었으면 빠짐)
+        arts[a] = "(목록 밖 · 직접)"
+    idx, failed = [], []
     for a, c in sorted(arts.items()):
-        h = get(f"/en/articles/{a}"); time.sleep(0.5)
-        t = text(h)
-        title = html.unescape((re.search(r"<title>(.*?)</title>", h, re.S) or [None, ""])[1]).split("|")[0].strip()
-        ed = re.search(r"Edited\s*\n?\s*([A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2} \d{4})", t)
-        rec = {"id": a, "url": f"{BASE}/en/articles/{a}", "category": c, "title": title,
-               "edited": ed.group(1) if ed else None, "text": t}
+        got = fetch_article(a)
+        if got is None:
+            if a in known and c != "(목록 밖 · 직접)":  # 목록엔 있는데 오늘 못 받음 = 보관본 유지 · 실패 표시(Edited 비교에서 뺌)
+                old = json.loads((OUT / f"{a}.json").read_text())
+                idx.append({k: old.get(k) for k in ("id", "url", "category", "title", "edited")}
+                           | {"chars": len(old.get("text", "")), "fetch_failed": True})
+                failed.append(a)
+            continue  # 목록 밖 ∧ 못 받음 = 정말 사라진 글(파일은 그대로 둠 · 지우지 않음)
+        title, ed, t = got
+        rec = {"id": a, "url": f"{BASE}/en/articles/{a}", "category": c, "title": title, "edited": ed, "text": t}
         (OUT / f"{a}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1))
-        idx.append({k: rec[k] for k in ("id", "url", "category", "title", "edited")} | {"chars": len(t)})
+        idx.append({k: rec[k] for k in ("id", "url", "category", "title", "edited")} | {"chars": len(t)}
+                   | ({"orphan": True} if c == "(목록 밖 · 직접)" else {}))
     (OUT / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1))
-    print("categories", len(seen_c), "articles", len(idx))
+    print("categories", len(seen_c), "articles", len(idx), "orphan", sum(1 for x in idx if x.get("orphan")),
+          "fetch_failed", failed)
 
 if __name__ == "__main__":
     main()

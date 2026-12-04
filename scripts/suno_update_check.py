@@ -84,12 +84,19 @@ def check_help(prev_idx):
     if not cur:
         return None
     old = {x["id"]: x for x in prev_idx}
-    new = [x for x in cur if x["id"] not in old]
-    edited = [x for x in cur if x["id"] in old and x["edited"] != old[x["id"]]["edited"]]
+    # 지난 목록엔 없어도 보관본이 있으면 «돌아온 글» — 새 글로 세지 않고 보관본 Edited 와 비교(12-04: 13편 목록 이탈 뒤 복귀 · 그새 1편 고쳐짐)
+    back = {x["id"]: json.loads(snap[x["id"]]).get("edited") for x in cur if x["id"] not in old and x["id"] in snap}
+    new = [x for x in cur if x["id"] not in old and x["id"] not in back]
+    edited = [x for x in cur if (x["id"] in old and x["edited"] != old[x["id"]]["edited"])
+              or (x["id"] in back and x["edited"] != back[x["id"]])]
+    was = lambda i: old[i]["edited"] if i in old else back[i]
     gone = [i for i in old if i not in {x["id"] for x in cur}]
     return {"articles": len(cur), "new": [(x["id"], x["title"]) for x in new],
-            "edited": [(x["id"], x["title"], old[x["id"]]["edited"], x["edited"]) for x in edited], "gone": gone,
-            "prev_kept": keep_prev(snap, edited)}
+            "edited": [(x["id"], x["title"], was(x["id"]), x["edited"]) for x in edited], "gone": gone,
+            "back": sorted(back),
+            "prev_kept": keep_prev(snap, edited),
+            "orphan": [x["id"] for x in cur if x.get("orphan")],  # 카테고리 목록 밖 · 직접 받아 살아 있는 글(12-04 13편 사각)
+            "fetch_failed": [x["id"] for x in cur if x.get("fetch_failed")]}  # 오늘 못 받음 = 보관본 유지 · Edited 비교는 «미측정»
 
 
 def check_emitted(since):
@@ -164,6 +171,9 @@ def main():
         else:
             out.append(f"- [공식] help: 글 {r['articles']} · **새 글 {len(r['new'])}** {r['new']} · "
                        f"**Edited 바뀜 {len(r['edited'])}** {r['edited']} · 사라짐 {r['gone']}")
+            out.append(f"  - 돌아온 글(지난 목록 밖 · 보관본 있음 = 새 글 아님) {len(r.get('back', []))}")
+            out.append(f"  - 목록 밖 글(직접 받음) {len(r.get('orphan', []))} · **수집 실패 {len(r.get('fetch_failed', []))}**"
+                       f" {r.get('fetch_failed', [])}(실패 글의 Edited = 미측정 · 0 아님)")
             for i, v in r["prev_kept"].items():
                 out.append(f"  - 옛 판 {i}: " + ("**미보관**(refetch 전 보관본 없음)" if v is None else f"`{v[0]}` (−{v[1]} +{v[2]}줄)"))
     try:
